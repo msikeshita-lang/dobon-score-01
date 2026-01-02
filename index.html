@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ultimate Dobon Scoreboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #202124;
+            --text-color: #e8eaed;
+            --surface-color: #2d2e31;
+            --primary-color: #8ab4f8; /* Blue */
+            --accent-color: #fbbc04; /* Yellow/Gold */
+            --danger-color: #f28b82; /* Red */
+            --border-color: #5f6368;
+            --header-bg: #171717;
+            --sticky-col-bg: #2d2e31;
+            
+            --silver-color: #e0e0e0;
+            --bronze-color: #cd7f32;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 { text-align: center; margin-bottom: 20px; font-size: 1.5rem; }
+
+        /* --- コントロールエリア --- */
+        .controls-wrapper {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.9rem;
+            transition: opacity 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .btn:hover { opacity: 0.8; }
+        .btn-primary { background-color: var(--primary-color); color: #202124; }
+        .btn-chart { background-color: #c58af9; color: #202124; }
+        .btn-danger { background-color: var(--danger-color); color: #202124; }
+        .btn-warning { background-color: var(--accent-color); color: #202124; }
+        .btn-secondary { background-color: #5f6368; color: white; }
+        .btn-success { background-color: #81c995; color: #202124; }
+
+        .btn-group {
+            display: flex;
+            gap: 1px;
+            background: #5f6368;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .btn-group .btn { border-radius: 0; }
+
+        /* --- テーブルデザイン --- */
+        .table-container {
+            overflow-x: auto;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            background: var(--surface-color);
+            position: relative;
+            max-height: 80vh;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            min-width: 1000px;
+        }
+
+        th, td {
+            border: 1px solid var(--border-color);
+            padding: 8px;
+            text-align: center;
+            vertical-align: middle;
+        }
+
+        th {
+            background-color: var(--header-bg);
+            color: #9aa0a6;
+            font-weight: normal;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+
+        /* --- Sticky Columns --- */
+        th:nth-child(1), td:nth-child(1) {
+            position: sticky;
+            left: 0;
+            width: 40px;
+            min-width: 40px;
+            background-color: var(--sticky-col-bg);
+            z-index: 21;
+            border-right: none;
+            padding: 0;
+        }
+        th:nth-child(1) { z-index: 25; padding: 8px; }
+
+        th:nth-child(2), td:nth-child(2) {
+            position: sticky;
+            left: 40px;
+            width: 160px;
+            min-width: 160px;
+            background-color: var(--sticky-col-bg);
+            z-index: 21;
+            border-left: none;
+            border-right: 2px solid var(--border-color);
+        }
+        th:nth-child(2) { z-index: 25; }
+
+        /* --- ドラッグハンドル --- */
+        .drag-handle-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: grab;
+            color: #9aa0a6;
+            font-size: 1.2rem;
+            user-select: none;
+            min-height: 40px;
+        }
+        .drag-handle-container:hover {
+            color: var(--primary-color);
+            background-color: #3c4043;
+        }
+        .drag-handle-container:active { cursor: grabbing; }
+        
+        tr.dragging { opacity: 0.5; background-color: #444; }
+        tr.drag-over { border-top: 2px solid var(--primary-color); }
+
+        /* --- 入力 & 表示 --- */
+        .player-name-wrapper {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        input[type="text"].name-input {
+            background: transparent;
+            border: none;
+            color: white;
+            font-size: 1rem;
+            width: 100px;
+            text-align: left;
+        }
+        input[type="text"].name-input:focus { outline: 1px solid var(--primary-color); }
+
+        /* オプションメニュー */
+        .opt-btn {
+            background: none;
+            border: none;
+            color: #9aa0a6;
+            cursor: pointer;
+            font-size: 1.2rem;
+            padding: 0 5px;
+        }
+        .opt-btn:hover { color: white; }
+
+        .opt-menu {
+            position: absolute;
+            background: #3c4043;
+            border: 1px solid #5f6368;
+            border-radius: 4px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+            display: none;
+            z-index: 100;
+            flex-direction: column;
+            min-width: 120px;
+        }
+        .opt-menu.show { display: flex; }
+        .opt-menu button {
+            background: none;
+            border: none;
+            color: white;
+            padding: 10px;
+            text-align: left;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        .opt-menu button:hover { background-color: #5f6368; }
+
+        /* スコア入力 */
+        input[type="number"] {
+            width: 50px;
+            background-color: #3c4043;
+            border: 1px solid #5f6368;
+            color: white;
+            padding: 6px;
+            border-radius: 4px;
+            text-align: center;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        input[type="number"]:focus {
+            outline: 2px solid var(--primary-color);
+            background-color: #303134;
+        }
+
+        /* スコア/累計表示 */
+        .score-display {
+            font-size: 0.75rem;
+            margin-top: 4px;
+            color: #9aa0a6;
+        }
+        .cumulative { font-weight: bold; color: #e8eaed; }
+        
+        .total-cell { font-size: 1.1rem; font-weight: bold; }
+        
+        /* 順位の色 */
+        .rank-cell { font-weight: bold; color: #5f6368; }
+        .rank-gold { color: var(--accent-color); text-shadow: 0 0 5px rgba(251, 188, 4, 0.3); }
+        .rank-silver { color: var(--silver-color); text-shadow: 0 0 5px rgba(224, 224, 224, 0.3); }
+        .rank-bronze { color: var(--bronze-color); text-shadow: 0 0 5px rgba(205, 127, 50, 0.3); }
+
+        /* --- モーダル (共通) --- */
+        .modal-overlay {
+            display: none;
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7);
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            position: relative;
+        }
+        /* グラフ用モーダルサイズ */
+        #chartModal .modal-content {
+            width: 90%; max-width: 800px; height: 60vh;
+        }
+        /* 結果発表用モーダル */
+        #resultModal .modal-content {
+            width: 90%; max-width: 500px; max-height: 80vh; overflow-y: auto;
+            background-color: #202124; color: white; border: 1px solid #5f6368;
+        }
+        .result-title { text-align: center; font-size: 1.5rem; margin-bottom: 20px; color: var(--accent-color); }
+        .result-list { list-style: none; padding: 0; }
+        .result-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 15px; border-bottom: 1px solid #3c4043; font-size: 1.2rem;
+        }
+        .result-rank { width: 50px; font-weight: bold; text-align: center; }
+        .result-name { flex-grow: 1; margin-left: 10px; }
+        .result-score { font-weight: bold; min-width: 60px; text-align: right; }
+
+        .close-modal {
+            position: absolute; top: 10px; right: 15px;
+            font-size: 24px; cursor: pointer; color: #333;
+        }
+        #resultModal .close-modal { color: white; }
+
+        /* --- テンキー (Keypad) --- */
+        #keypadModal .modal-content {
+            width: 300px;
+            background-color: #202124;
+            border: 1px solid #5f6368;
+            color: white;
+        }
+        .keypad-display {
+            width: 100%; height: 50px; background-color: #303134; color: white;
+            font-size: 1.5rem; text-align: right; padding: 10px; box-sizing: border-box;
+            border: 1px solid #5f6368; margin-bottom: 15px; border-radius: 4px;
+        }
+        .keypad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .key-btn {
+            background-color: #3c4043; border: 1px solid #5f6368; color: white;
+            padding: 15px; font-size: 1.2rem; border-radius: 4px; cursor: pointer; user-select: none;
+        }
+        .key-btn:hover { background-color: #4a4d51; }
+        .key-btn:active { background-color: var(--primary-color); color: #202124; }
+        .key-enter { grid-column: span 2; background-color: var(--primary-color); color: #202124; font-weight: bold; }
+        .key-clear { background-color: var(--danger-color); color: #202124; }
+        .key-info { text-align: center; color: #9aa0a6; margin-bottom: 5px; font-size: 0.9rem; }
+
+    </style>
+</head>
+<body>
+
+    <h1>🃏 ドボン Manager</h1>
+
+    <!-- コントロールボタン -->
+    <div class="controls-wrapper">
+        <button class="btn btn-chart" onclick="showChart()">📊 グラフ</button>
+        <button class="btn btn-success" onclick="showResults()">🏆 結果発表</button>
+        <button class="btn btn-primary" onclick="addPlayer()">＋ プレイヤー追加</button>
+        
+        <div class="btn-group">
+            <button class="btn btn-secondary" onclick="exportCSV()">📥 CSV出力</button>
+            <button class="btn btn-secondary" onclick="exportJSON('all')">💾 保存 (全データ)</button>
+            <button class="btn btn-secondary" onclick="exportJSON('players')">👥 保存 (名前のみ)</button>
+        </div>
+        
+        <div class="btn-group">
+            <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()">📂 読込</button>
+        </div>
+
+        <div class="btn-group">
+            <button class="btn btn-warning" onclick="resetScores()">↺ スコアリセット</button>
+            <button class="btn btn-danger" onclick="resetAll()">💣 全リセット</button>
+        </div>
+        
+        <!-- 隠しファイル入力 -->
+        <input type="file" id="importFile" accept=".json" style="display: none;" onchange="importJSON(this)">
+    </div>
+
+    <!-- テーブル -->
+    <div class="table-container">
+        <table id="scoreTable">
+            <thead>
+                <tr>
+                    <th>≡</th>
+                    <th>PLAYER</th>
+                    <script>
+                        for(let i=1; i<=10; i++) document.write(`<th>${i}</th>`);
+                    </script>
+                    <th>合計</th>
+                    <th>順位</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <!-- JSで描画 -->
+            </tbody>
+        </table>
+    </div>
+
+    <!-- グラフモーダル -->
+    <div id="chartModal" class="modal-overlay">
+        <div class="modal-content">
+            <span class="close-modal" onclick="closeChart()">&times;</span>
+            <canvas id="scoreChart"></canvas>
+        </div>
+    </div>
+
+    <!-- 結果発表モーダル -->
+    <div id="resultModal" class="modal-overlay">
+        <div class="modal-content">
+            <span class="close-modal" onclick="closeResults()">&times;</span>
+            <div class="result-title">🏆 結果発表</div>
+            <ul id="resultList" class="result-list">
+                <!-- JSで追加 -->
+            </ul>
+        </div>
+    </div>
+
+    <!-- テンキーモーダル -->
+    <div id="keypadModal" class="modal-overlay">
+        <div class="modal-content">
+            <span class="close-modal" onclick="closeKeypad()" style="color:white">&times;</span>
+            <div id="keypadInfo" class="key-info">Player Name - Round X</div>
+            <div id="keypadDisplay" class="keypad-display"></div>
+            <div class="keypad-grid">
+                <button class="key-btn" onclick="keyInput('7')">7</button>
+                <button class="key-btn" onclick="keyInput('8')">8</button>
+                <button class="key-btn" onclick="keyInput('9')">9</button>
+                
+                <button class="key-btn" onclick="keyInput('4')">4</button>
+                <button class="key-btn" onclick="keyInput('5')">5</button>
+                <button class="key-btn" onclick="keyInput('6')">6</button>
+                
+                <button class="key-btn" onclick="keyInput('1')">1</button>
+                <button class="key-btn" onclick="keyInput('2')">2</button>
+                <button class="key-btn" onclick="keyInput('3')">3</button>
+                
+                <button class="key-btn" onclick="keyInput('-')">+/-</button>
+                <button class="key-btn" onclick="keyInput('0')">0</button>
+                <button class="key-btn" onclick="keyInput('BS')">⌫</button>
+                
+                <button class="key-btn key-clear" onclick="keyInput('C')">Clear</button>
+                <button class="key-btn key-enter" onclick="keyInput('Enter')">Enter</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const MAX_ROUNDS = 10;
+        let players = [
+            { id: 1, name: 'Aさん', scores: Array(MAX_ROUNDS).fill(null) },
+            { id: 2, name: 'Bさん', scores: Array(MAX_ROUNDS).fill(null) },
+            { id: 3, name: 'Cさん', scores: Array(MAX_ROUNDS).fill(null) },
+            { id: 4, name: 'Dさん', scores: Array(MAX_ROUNDS).fill(null) }
+        ];
+
+        let chartInstance = null;
+        let draggedRowIndex = null;
+        let currentKeypadTarget = { pIndex: null, rIndex: null };
+        let currentKeypadValue = "";
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderTable();
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.opt-btn') && !e.target.closest('.opt-menu')) {
+                    closeAllMenus();
+                }
+            });
+        });
+
+        // --- 描画ロジック ---
+
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            const totals = players.map(p => {
+                const sum = p.scores.reduce((a, b) => a + (b || 0), 0);
+                return { id: p.id, sum: sum };
+            });
+            const sortedTotals = [...totals].sort((a, b) => a.sum - b.sum);
+
+            let rankMap = {};
+            for (let i = 0; i < sortedTotals.length; i++) {
+                if (i > 0 && sortedTotals[i].sum === sortedTotals[i-1].sum) {
+                    rankMap[sortedTotals[i].id] = rankMap[sortedTotals[i-1].id];
+                } else {
+                    rankMap[sortedTotals[i].id] = i + 1;
+                }
+            }
+
+            players.forEach((player, index) => {
+                const tr = document.createElement('tr');
+                tr.dataset.index = index;
+                tr.draggable = false;
+                
+                tr.addEventListener('dragstart', handleDragStart);
+                tr.addEventListener('dragover', handleDragOver);
+                tr.addEventListener('drop', handleDrop);
+                tr.addEventListener('dragend', handleDragEnd);
+
+                // 1. ドラッグハンドル
+                const tdHandle = document.createElement('td');
+                const handleDiv = document.createElement('div');
+                handleDiv.className = 'drag-handle-container';
+                handleDiv.innerHTML = '≡';
+                handleDiv.addEventListener('mouseenter', () => { tr.draggable = true; });
+                handleDiv.addEventListener('mouseleave', () => { 
+                    if (!tr.classList.contains('dragging')) tr.draggable = false; 
+                });
+                handleDiv.addEventListener('mousedown', () => { tr.draggable = true; });
+                tdHandle.appendChild(handleDiv);
+                tr.appendChild(tdHandle);
+
+                // 2. 名前
+                const tdName = document.createElement('td');
+                tdName.className = 'player-cell';
+                tdName.innerHTML = `
+                    <div class="player-name-wrapper">
+                        <input type="text" class="name-input" value="${player.name}" onchange="updateName(${index}, this.value)">
+                        <button class="opt-btn" onclick="toggleMenu(event, ${index})">︙</button>
+                        <div class="opt-menu" id="menu-${index}">
+                            <button onclick="duplicatePlayer(${index})">複製して追加</button>
+                            <button onclick="deletePlayer(${index})">削除</button>
+                        </div>
+                    </div>
+                `;
+                tr.appendChild(tdName);
+
+                // 3. ラウンドスコア
+                let cumulative = 0;
+                for (let r = 0; r < MAX_ROUNDS; r++) {
+                    const td = document.createElement('td');
+                    const score = player.scores[r];
+                    const valStr = score === null ? '' : score;
+
+                    if (score !== null) cumulative += score;
+
+                    const input = document.createElement('input');
+                    input.type = 'number';
+                    input.value = valStr;
+                    input.oninput = (e) => updateScore(index, r, e.target.value);
+                    input.ondblclick = () => openKeypad(index, r);
+
+                    // ★修正: スコアごとの色判定 (優先順位: 200超(赤) > 100超(黄) > 負(青) > 白)
+                    input.style.color = 'white'; // default
+                    if (score !== null) {
+                        if (score > 200) input.style.color = 'var(--danger-color)';
+                        else if (score > 100) input.style.color = 'var(--accent-color)';
+                        else if (score < 0) input.style.color = 'var(--primary-color)';
+                    }
+
+                    td.appendChild(input);
+
+                    if (r > 0) {
+                        const displayDiv = document.createElement('div');
+                        displayDiv.className = 'score-display';
+                        if (score !== null) {
+                            const cumClass = cumulative < 0 ? 'negative' : '';
+                            displayDiv.innerHTML = `${score} <span style="color:#555">/</span> <span class="cumulative ${cumClass}">${cumulative}</span>`;
+                        } else {
+                            displayDiv.innerHTML = '-';
+                        }
+                        td.appendChild(displayDiv);
+                    }
+                    tr.appendChild(td);
+                }
+
+                // 4. 合計
+                const tdTotal = document.createElement('td');
+                tdTotal.className = 'total-cell';
+                tdTotal.innerText = cumulative;
+                
+                // ★修正: 合計スコアの色判定 (1000超 > 700超 > 500超 > 負)
+                if (cumulative > 1000) {
+                    tdTotal.style.backgroundColor = 'var(--danger-color)';
+                    tdTotal.style.color = '#202124'; // 黒字
+                } else if (cumulative > 700) {
+                    tdTotal.style.color = 'var(--danger-color)';
+                } else if (cumulative > 500) {
+                    tdTotal.style.color = 'var(--accent-color)';
+                } else if (cumulative < 0) {
+                    tdTotal.style.color = 'var(--primary-color)';
+                }
+
+                tr.appendChild(tdTotal);
+
+                // 5. 順位 (金銀銅対応)
+                const tdRank = document.createElement('td');
+                tdRank.className = 'rank-cell';
+                const rank = rankMap[player.id];
+                
+                tdRank.innerText = (rank === 1) ? '👑1st' : (rank === 2 ? '🥈2nd' : (rank === 3 ? '🥉3rd' : `${rank}th`));
+                
+                if(rank === 1) tdRank.classList.add('rank-gold');
+                else if(rank === 2) tdRank.classList.add('rank-silver');
+                else if(rank === 3) tdRank.classList.add('rank-bronze');
+
+                tr.appendChild(tdRank);
+                tbody.appendChild(tr);
+            });
+        }
+
+        // --- データ更新処理 ---
+
+        function updateName(index, name) {
+            players[index].name = name;
+        }
+
+        function updateScore(pIndex, rIndex, value) {
+            if (value === '' || value === null) {
+                players[pIndex].scores[rIndex] = null;
+            } else {
+                players[pIndex].scores[rIndex] = parseInt(value);
+            }
+            renderTable();
+            if (document.getElementById('keypadModal').style.display !== 'flex') {
+                setTimeout(() => {
+                   const inputs = document.querySelectorAll('input[type="number"]');
+                   if(inputs[pIndex * 10 + rIndex]) inputs[pIndex * 10 + rIndex].focus();
+                }, 0);
+            }
+        }
+
+        // --- テンキー (Keypad) 機能 ---
+
+        function openKeypad(pIndex, rIndex) {
+            currentKeypadTarget = { pIndex, rIndex };
+            const currentVal = players[pIndex].scores[rIndex];
+            currentKeypadValue = (currentVal === null) ? "" : currentVal.toString();
+            document.getElementById('keypadInfo').innerText = `${players[pIndex].name} - Round ${rIndex + 1}`;
+            updateKeypadDisplay();
+            document.getElementById('keypadModal').style.display = 'flex';
+        }
+
+        function closeKeypad() { document.getElementById('keypadModal').style.display = 'none'; }
+        function updateKeypadDisplay() { document.getElementById('keypadDisplay').innerText = currentKeypadValue; }
+
+        function keyInput(key) {
+            if (key === 'C') currentKeypadValue = "";
+            else if (key === 'BS') {
+                if(currentKeypadValue.length > 0) {
+                    currentKeypadValue = currentKeypadValue.slice(0, -1);
+                    if(currentKeypadValue === "-") currentKeypadValue = "";
+                }
+            } else if (key === '-') {
+                if (currentKeypadValue.startsWith('-')) currentKeypadValue = currentKeypadValue.substring(1);
+                else currentKeypadValue = '-' + currentKeypadValue;
+            } else if (key === 'Enter') {
+                updateScore(currentKeypadTarget.pIndex, currentKeypadTarget.rIndex, currentKeypadValue);
+                closeKeypad();
+                return;
+            } else {
+                currentKeypadValue += key;
+            }
+            updateKeypadDisplay();
+        }
+
+        // --- 結果発表機能 ---
+        function showResults() {
+            const list = document.getElementById('resultList');
+            list.innerHTML = '';
+            
+            // 合計計算と並び替え
+            const results = players.map(p => {
+                return { 
+                    name: p.name, 
+                    sum: p.scores.reduce((a,b)=>a+(b||0),0),
+                    id: p.id
+                };
+            }).sort((a,b) => a.sum - b.sum);
+
+            // 同率順位計算
+            let rankMap = {};
+            for (let i = 0; i < results.length; i++) {
+                if (i > 0 && results[i].sum === results[i-1].sum) {
+                    rankMap[results[i].id] = rankMap[results[i-1].id];
+                } else {
+                    rankMap[results[i].id] = i + 1;
+                }
+            }
+
+            results.forEach(res => {
+                const li = document.createElement('li');
+                li.className = 'result-item';
+                const rank = rankMap[res.id];
+                
+                let rankIcon = `${rank}位`;
+                let colorClass = '';
+                if(rank === 1) { rankIcon = '👑'; colorClass = 'rank-gold'; }
+                else if(rank === 2) { rankIcon = '🥈'; colorClass = 'rank-silver'; }
+                else if(rank === 3) { rankIcon = '🥉'; colorClass = 'rank-bronze'; }
+
+                li.innerHTML = `
+                    <span class="result-rank ${colorClass}">${rankIcon}</span>
+                    <span class="result-name">${res.name}</span>
+                    <span class="result-score">${res.sum}</span>
+                `;
+                list.appendChild(li);
+            });
+
+            document.getElementById('resultModal').style.display = 'flex';
+        }
+
+        function closeResults() {
+            document.getElementById('resultModal').style.display = 'none';
+        }
+
+        // --- プレイヤー操作 ---
+
+        function addPlayer() {
+            players.push({
+                id: Date.now(),
+                name: `Player ${players.length + 1}`,
+                scores: Array(MAX_ROUNDS).fill(null)
+            });
+            renderTable();
+        }
+
+        function duplicatePlayer(index) {
+            const p = players[index];
+            const newPlayer = {
+                id: Date.now(),
+                name: p.name + ' (copy)',
+                scores: [...p.scores]
+            };
+            players.splice(index + 1, 0, newPlayer);
+            renderTable();
+            closeAllMenus();
+        }
+
+        function deletePlayer(index) {
+            if(confirm(`${players[index].name} を削除しますか？`)) {
+                players.splice(index, 1);
+                renderTable();
+            }
+            closeAllMenus();
+        }
+
+        function toggleMenu(e, index) {
+            e.stopPropagation();
+            closeAllMenus();
+            const menu = document.getElementById(`menu-${index}`);
+            if (menu) menu.classList.add('show');
+        }
+
+        function closeAllMenus() {
+            document.querySelectorAll('.opt-menu').forEach(el => el.classList.remove('show'));
+        }
+
+        // --- リセット機能 ---
+
+        function resetScores() {
+            if(!confirm("現在のプレイヤーを残して、スコアのみをリセットしますか？")) return;
+            players.forEach(p => { p.scores = Array(MAX_ROUNDS).fill(null); });
+            renderTable();
+        }
+
+        function resetAll() {
+            if(!confirm("全てのデータをリセットしますか？")) return;
+            players = [
+                { id: 1, name: 'Aさん', scores: Array(MAX_ROUNDS).fill(null) },
+                { id: 2, name: 'Bさん', scores: Array(MAX_ROUNDS).fill(null) },
+                { id: 3, name: 'Cさん', scores: Array(MAX_ROUNDS).fill(null) },
+                { id: 4, name: 'Dさん', scores: Array(MAX_ROUNDS).fill(null) }
+            ];
+            renderTable();
+        }
+
+        // --- ドラッグ & ドロップ ---
+        function handleDragStart(e) {
+            if (!this.draggable) { e.preventDefault(); return; }
+            draggedRowIndex = parseInt(this.dataset.index);
+            this.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+        }
+        function handleDragOver(e) {
+            e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+            const row = e.target.closest('tr');
+            if (row && row !== this) row.classList.add('drag-over');
+        }
+        function handleDragEnd(e) {
+            this.classList.remove('dragging');
+            this.draggable = false;
+            document.querySelectorAll('tr').forEach(tr => tr.classList.remove('drag-over'));
+        }
+        function handleDrop(e) {
+            e.stopPropagation();
+            const targetRow = e.target.closest('tr');
+            if (!targetRow) return;
+            const targetIndex = parseInt(targetRow.dataset.index);
+            if (draggedRowIndex === targetIndex) return;
+            const movedItem = players.splice(draggedRowIndex, 1)[0];
+            players.splice(targetIndex, 0, movedItem);
+            renderTable();
+        }
+
+        // --- エクスポート / インポート ---
+        function exportCSV() {
+            let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
+            csvContent += "Name," + Array.from({length:10}, (_, i) => i+1).join(",") + ",Total,Rank\n";
+            const totals = players.map(p => ({id: p.id, sum: p.scores.reduce((a,b)=>a+(b||0),0)}));
+            const sorted = [...totals].sort((a,b)=>a.sum - b.sum);
+            let rankMap = {};
+            for (let i = 0; i < sorted.length; i++) {
+                if (i > 0 && sorted[i].sum === sorted[i-1].sum) rankMap[sorted[i].id] = rankMap[sorted[i-1].id];
+                else rankMap[sorted[i].id] = i + 1;
+            }
+            players.forEach(p => {
+                const row = [];
+                row.push(p.name);
+                p.scores.forEach(s => row.push(s === null ? "" : s));
+                row.push(p.scores.reduce((a,b)=>a+(b||0),0));
+                row.push(rankMap[p.id]);
+                csvContent += row.join(",") + "\n";
+            });
+            const link = document.createElement("a");
+            link.setAttribute("href", encodeURI(csvContent));
+            link.setAttribute("download", `dobon_results_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function exportJSON(type) {
+            let dataToSave;
+            if (type === 'all') dataToSave = { type: 'dobon_full', timestamp: Date.now(), players: players };
+            else {
+                const playersOnly = players.map(p => ({ id: p.id, name: p.name, scores: Array(MAX_ROUNDS).fill(null) }));
+                dataToSave = { type: 'dobon_players', timestamp: Date.now(), players: playersOnly };
+            }
+            const link = document.createElement('a');
+            link.setAttribute("href", "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(dataToSave)));
+            link.setAttribute("download", type === 'all' ? "dobon_full_backup.json" : "dobon_player_list.json");
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        }
+
+        function importJSON(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const json = JSON.parse(e.target.result);
+                    if (json.type === 'dobon_full' || json.type === 'dobon_players') {
+                        if (confirm("現在のデータを上書きして読み込みますか？")) {
+                            players = json.players;
+                            renderTable();
+                        }
+                    } else alert("不明なファイル形式です");
+                } catch (err) { alert("ファイルの読み込みに失敗しました"); }
+                input.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // --- グラフ機能 ---
+        function showChart() { document.getElementById('chartModal').style.display = 'flex'; drawChart(); }
+        function closeChart() { document.getElementById('chartModal').style.display = 'none'; }
+        function drawChart() {
+            const ctx = document.getElementById('scoreChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+            const datasets = players.map((p, i) => {
+                const dataPoints = [];
+                let sum = 0;
+                for(let r=0; r<MAX_ROUNDS; r++) {
+                    if(p.scores[r] !== null) sum += p.scores[r];
+                    dataPoints.push(sum);
+                }
+                const hue = (i * 137.508) % 360; 
+                const color = `hsla(${hue}, 70%, 60%, 1)`;
+                return { label: p.name, data: dataPoints, borderColor: color, backgroundColor: color, fill: false, tension: 0.1 };
+            });
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: { labels: Array.from({length: MAX_ROUNDS}, (_, i) => `${i+1}R`), datasets: datasets },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: { y: { reverse: false, title: { display: true, text: '累計スコア (低い方が勝ち)' } } },
+                    plugins: { tooltip: { callbacks: { label: function(context) { return context.dataset.label + ': ' + context.parsed.y; } } } }
+                }
+            });
+        }
+
+        window.onclick = function(e) {
+            const chartModal = document.getElementById('chartModal');
+            if (e.target == chartModal) closeChart();
+            const keypadModal = document.getElementById('keypadModal');
+            if (e.target == keypadModal) closeKeypad();
+            const resultModal = document.getElementById('resultModal');
+            if (e.target == resultModal) closeResults();
+        }
+
+    </script>
+</body>
+</html>
